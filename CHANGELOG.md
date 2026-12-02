@@ -1,5 +1,36 @@
 # 📋 更新日志
 
+## v2.7.4 — 同步上游 v2.7.2（行程单识别 / 印章烘焙 / 拖拽落点）
+
+_2026-12-02_
+
+同步上游 erma0 v2.7.2（4 个提交），本 Fork 保留自身更新来源、批量操作、排版增强等特性。
+
+### ✨ 新增
+
+- **航空运输电子客票行程单识别**（[issue #68](https://github.com/erma0/fapiao-print/issues/68)）：票种显示「机票行程单」；开票日期取「填开日期」（客票生效 / 航班日期不作开票日期）；金额按「合计 = 不含税 + 增值税税额」拆分，标签定位失败时按 CNY 票价行兜底并校验合计；发票号码优先按坐标取右上角「发票号码」，不再被页面中部的电子客票号码顶替。
+
+### 🐛 修复
+
+- **导出 PDF 中印章丢失 / 翻到别处**（[issue #71](https://github.com/erma0/fapiao-print/issues/71)）：部分签章系统把印章存成「多状态外观」，旧逻辑整条跳过导致印章消失；旋转印章的外观矩阵交叉缩放系数用错会翻转位移。现在两种外观形态都正确烘焙，矩阵按 `Matrix × Rect` 顺序组合。
+- **相邻项拖拽不再显示「插入」**（[issue #70](https://github.com/erma0/fapiao-print/issues/70)）：列表相邻项与版面相邻槽位顺位插入的结果和对调一致，统一按对调处理；落点提示改为「松开即插入 / 松开即对调」。
+
+### 🎨 优化
+
+- **刷新打印机列表按钮与「打印模式」间距过小**（[issue #67](https://github.com/erma0/fapiao-print/issues/67)）：按钮下方留出 12px 间距。
+
+### 🔧 内部
+
+- **CI 解压修复并入**：上游同样遇到 runner 的模块搜索路径混入新版解释器模块、导致 ocr-rs 解压 MNN 预编译包失败的问题。合并时保留本 Fork 的 tag/版本一致性检查，并入上游的模块路径还原 + 禁用新版 Archive 模块 + 构建前 Expand-Archive 可用性校验。
+- **`clickFileItem` 去重**：自动合并产生了两份同名定义（后一份会覆盖前一份，等于丢掉本 Fork 的「拖拽后抑制点击」守卫）。合并为一份，保留 `_fileDragClickSuppressed` 守卫并采用上游的 `setSelectedSlot` / `applySlotSelectionHighlight`。
+- **构建脚本**：`build_exe.bat` / `build_ocr.bat` 按候选路径探测 `vcvars64.bat`（兼容 VS2022 / VS2026）；新增 `scripts/pack-portable.js`，产物命名由 `build-all.js` 单一来源导出。
+
+### 🧪 验证
+
+- `npm test` 71 项浏览器回归通过（上游新增 5 条，覆盖拖拽与行程单识别）。
+
+---
+
 ## v2.7.3 — 更新来源默认固定本 Fork
 
 _2026-11-14_

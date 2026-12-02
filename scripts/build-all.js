@@ -327,7 +327,16 @@ async function main() {
   }
 }
 
-main().catch(err => {
-  console.error('\n❌ 构建失败:', err.message);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch(err => {
+    console.error('\n❌ 构建失败:', err.message);
+    process.exit(1);
+  });
+}
+
+// 供 scripts/pack-portable.js 复用：产物命名保持「唯一来源」，避免两处各写一套中文名
+module.exports = {
+  ROOT, DIST, VERSION, PRODUCT_NAME, FINAL_FILES,
+  TARGET_RELEASE, MODELS_SRC, EXE_NAME,
+  verifyModels,
+};

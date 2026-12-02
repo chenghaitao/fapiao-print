@@ -84,19 +84,50 @@ jobs:
             Write-Host "::warning::tag ($tag) 与 package.json ($pkg) 不一致，产物文件名将以 $pkg 为准"
           }
 
+      - name: Fix Windows PowerShell 5.1 module path
+        shell: pwsh
+        run: |
+          # runner 的 PSModulePath 混入了 PowerShell 7 的模块目录，ocr-rs 的 build.rs
+          # 用 `powershell`（5.1）解压 MNN 预编译包时会优先加载 7 的 Archive 模块，
+          # 5.1 下报 "Cannot find an overload for ExtractToDirectory ... count 3"。
+          # 第一步先把 5.1 的模块路径还原为系统自带目录。
+          $sys = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\Modules'
+          $user = Join-Path $env:USERPROFILE 'Documents\WindowsPowerShell\Modules'
+          $mods = @($user, $sys) -join ';'
+          "PSModulePath=$mods" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "PSModulePath=$mods"
+
+          # 仅靠环境变量仍会命中 7 的模块（cargo 子进程可能重新注入），
+          # 直接把 7 的 Archive 模块改名，5.1 只能回落到系统自带版本。
+          $p7 = Join-Path $env:ProgramFiles 'PowerShell\7\Modules\Microsoft.PowerShell.Archive'
+          if (Test-Path $p7) {
+            Rename-Item -LiteralPath $p7 -NewName 'Microsoft.PowerShell.Archive.disabled'
+            Write-Host "disabled PowerShell 7 Archive module: $p7"
+          }
+
+      - name: Verify PowerShell 5.1 Expand-Archive
+        shell: pwsh
+        run: |
+          # 与 ocr-rs build.rs 的解压方式保持一致，提前暴露模块加载问题。
+          # 压缩用 .NET ZipFile（不再依赖已被禁用的 7 版 Compress-Archive）。
+          $t = Join-Path $env:RUNNER_TEMP 'ps51-check'
+          New-Item -ItemType Directory -Path "$t\src" -Force | Out-Null
+          Set-Content -Path "$t\src\a.txt" -Value 'ok'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::CreateFromDirectory("$t\src", "$t\a.zip")
+          powershell -NoProfile -Command "Expand-Archive -Force -Path '$t\a.zip' -DestinationPath '$t\out'"
+          if (-not (Test-Path "$t\out\a.txt")) { Write-Host '❌ PowerShell 5.1 Expand-Archive 不可用'; exit 1 }
+          Write-Host '✅ PowerShell 5.1 Expand-Archive 正常'
+          Remove-Item $t -Recurse -Force
+
       - name: Build all (4 products)
         shell: pwsh
+        # 打包时再把模块路径钉一次（上游已在上一步统一设置并校验），双保险。
+        env:
+          PSModulePath: 'C:\Program Files\WindowsPowerShell\Modules;C:\Windows\system32\WindowsPowerShell\v1.0\Modules'
         run: |
           chcp 65001
           [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-          # ocr-rs 的 build.rs 用 `powershell`(5.1) 调 Expand-Archive 解压 MNN 预编译包。
-          # Runner 镜像把 PowerShell 7 的模块目录写进了 PSModulePath，5.1 会优先加载
-          # PS7 版 Microsoft.PowerShell.Archive —— 它内部调用只有 .NET Core 才有的三参
-          # ExtractToDirectory 重载，于是报「Cannot find an overload ... argument count: 3」
-          # 并 panic（2026-11-14 镜像更新后开始复现）。这里显式把模块搜索路径收回 5.1 默认目录。
-          $env:PSModulePath = 'C:\Program Files\WindowsPowerShell\Modules;C:\Windows\system32\WindowsPowerShell\v1.0\Modules'
-          Write-Host "powershell.exe => $((Get-Command powershell).Source)"
-          Write-Host "PSModulePath  => $env:PSModulePath"
           npm run build:all
 
       - name: Verify artifacts

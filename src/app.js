@@ -3103,13 +3103,12 @@ function clickFileItem(idx, event, opts) {
   }
   if (activeIdx >= 0) {
     S.currentPage = Math.floor(activeIdx / perPage);
-    S.selectedSlot = activeIdx % perPage;
+    setSelectedSlot(activeIdx % perPage);
     updatePreview();
   } else {
     // 不参与排版的文件（如 XML 数电票）：清除预览槽位选中态并刷新面板
-    S.selectedSlot = -1;
-    var selEl = document.querySelector('.invoice-slot.selected');
-    if (selEl) selEl.classList.remove('selected');
+    setSelectedSlot(-1);
+    applySlotSelectionHighlight();
     updateAdjPanel();
     updatePrintBtn();
   }
@@ -3218,43 +3217,6 @@ function ocrAll() {
   updateOcrAllBtn();
   toastLoading('识别中，共 ' + targets.length + ' 张...');
   targets.forEach(function(f) { applyOcrAsync(f, f.previewUrl); });
-}
-// Click file item → navigate preview to the page containing this invoice
-function clickFileItem(idx, event, opts) {
-  // Ignore clicks on checkbox, sort buttons, and action buttons
-  if (event && (event.target.closest('.file-check') || event.target.closest('.sort-btn') || event.target.closest('button'))) return;
-  var f = S.files[idx];
-  if (f._loading || f._placeholder) return;
-
-  _activeFileIdx = idx;
-
-  // Auto-check if unchecked so the file appears in preview
-  // （opts.autoCheck=false：右键联动等场景只同步选中态，不改变勾选）
-  if (!f.checked && (!opts || opts.autoCheck !== false)) {
-    f.checked = true;
-  }
-
-  // Find which page this file is on
-  var activeFiles = getActiveFiles();
-  var perPage = getPerPage(getSettings());
-  var activeIdx = -1;
-  for (var i = 0; i < activeFiles.length; i++) {
-    if (activeFiles[i].id === f.id) { activeIdx = i; break; }
-  }
-  if (activeIdx >= 0) {
-    S.currentPage = Math.floor(activeIdx / perPage);
-    setSelectedSlot(activeIdx % perPage);
-    updatePreview();
-  } else {
-    // 不参与排版的文件（如 XML 数电票）：清除预览槽位选中态并刷新面板
-    setSelectedSlot(-1);
-    applySlotSelectionHighlight();
-    updateAdjPanel();
-    updatePrintBtn();
-  }
-
-  updateActiveFileHighlight();
-  renderFileList();
 }
 
 // Update sidebar highlight to match _activeFileIdx
@@ -3444,7 +3406,9 @@ function updateListDropTarget(e) {
   if (el) {
     var r = el.getBoundingClientRect();
     var ratio = (e.clientY - r.top) / (r.height || 1);
-    zone = ratio < 0.25 ? 'before' : ratio > 0.75 ? 'after' : 'swap';
+    // 相邻项不区分边缘/中间：顺位插入的结果和对调完全一样，近侧插入还是空操作（issue #70）
+    zone = Math.abs(idx - _listDrag.idx) === 1 ? 'swap'
+      : ratio < 0.25 ? 'before' : ratio > 0.75 ? 'after' : 'swap';
   }
   if (el === _listDrag.dropEl && zone === _listDrag.dropZone) return;
   clearListDropTarget(_listDrag.dropEl);
@@ -3473,7 +3437,7 @@ function showListDragHint() {
     if (localStorage.getItem('ticketchan-list-drag-hint')) return;
     localStorage.setItem('ticketchan-list-drag-hint', '1');
   } catch (err) { return; }
-  toast('拖到列表项边缘 = 顺位插入，拖到中间 = 两张对调', 4000);
+  toast('拖到边缘松开 = 顺位插入，拖到中间松开 = 两张对调', 4000);
 }
 
 // Amount statistics
